@@ -1,0 +1,5 @@
+outs:
+- md5: 05b033dc4d8b1194f1e12a6a2b1686ef
+  size: 122880
+  hash: md5
+  path: ia_data
