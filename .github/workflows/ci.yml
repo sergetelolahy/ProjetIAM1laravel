@@ -1,0 +1,98 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  php-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Run tests
+        env:
+          AI_SERVICE_URL: http://127.0.0.1:8015/ai
+        run: php artisan test
+
+  python-service-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ai_service/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ai_service/requirements.txt
+      - name: Run API and ML pipeline tests
+        run: pytest -q
+        working-directory: ai_service
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build deployment images
+        run: docker compose build web ai mlflow
+
+  publish-images:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [php-tests, python-service-check, docker-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Normalise image prefix
+        run: echo "IMAGE_PREFIX=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - name: Publish Laravel image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-web:latest
+            ${{ env.IMAGE_PREFIX }}-web:${{ github.sha }}
+      - name: Publish FastAPI image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ai_service/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-ai:latest
+            ${{ env.IMAGE_PREFIX }}-ai:${{ github.sha }}
+      - name: Publish MLflow image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: mlflow.Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-mlflow:latest
+            ${{ env.IMAGE_PREFIX }}-mlflow:${{ github.sha }}

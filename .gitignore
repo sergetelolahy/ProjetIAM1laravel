@@ -23,3 +23,11 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /ia_data
+/ai_service/data/training.csv
+/ai_service/data/training_demo_synthetic.csv
+/ai_service/data/predictions.csv
+/reports
+/mlruns/
+/mlflow.db
+/ai_service/mlflow.db
+/database/data/

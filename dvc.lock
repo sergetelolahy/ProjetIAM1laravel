@@ -1,0 +1,34 @@
+schema: '2.0'
+stages:
+  generate-demo-data:
+    cmd: python ai_service/generate_demo_data.py --output 
+      ai_service/data/training_demo_synthetic.csv --rows 120
+    deps:
+    - path: ai_service/generate_demo_data.py
+      hash: md5
+      md5: 213abd0a3464532001eaffaa2c6adaa0
+      size: 1274
+    outs:
+    - path: ai_service/data/training_demo_synthetic.csv
+      hash: md5
+      md5: 004b41aa38adb6b6051b4c9383c2c880
+      size: 1078
+  train-demo:
+    cmd: python ai_service/train.py --data 
+      ai_service/data/training_demo_synthetic.csv --target prix --features stock
+      --model-name project-training-demo-synthetic --model-alias demo 
+      --metrics-file reports/training-demo.json
+    deps:
+    - path: ai_service/data/training_demo_synthetic.csv
+      hash: md5
+      md5: 004b41aa38adb6b6051b4c9383c2c880
+      size: 1078
+    - path: ai_service/train.py
+      hash: md5
+      md5: 57b2e269060a537e4186e39b14f99cdf
+      size: 7378
+    outs:
+    - path: reports/training-demo.json
+      hash: md5
+      md5: d121b0512fbfd63888c03b808ef12cea
+      size: 388

@@ -1,0 +1,104 @@
+services:
+  mlflow:
+    build:
+      context: .
+      dockerfile: mlflow.Dockerfile
+    volumes:
+      - mlflow-data:/mlflow
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  trainer:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: ai_service/Dockerfile
+    command: ["python", "train.py", "--data", "data/training_demo_synthetic.csv", "--target", "prix", "--features", "stock", "--model-name", "project-training-demo-synthetic", "--model-alias", "demo", "--metrics-file", "/reports/training-demo.json"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_REGISTRY_URI: http://mlflow:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-project-training-demo-synthetic}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-demo}
+    volumes:
+      - ./ai_service/data:/app/ai_service/data:ro
+      - training-reports:/reports
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+  monitor:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: ai_service/Dockerfile
+    command: ["python", "monitor.py", "--reference", "data/training.csv", "--current", "/data/predictions.csv", "--columns", "stock", "--output-dir", "/reports"]
+    volumes:
+      - ./ai_service/data:/app/ai_service/data:ro
+      - ai-data:/data:ro
+      - training-reports:/reports
+
+  ai:
+    build:
+      context: .
+      dockerfile: ai_service/Dockerfile
+    environment:
+      AI_SERVICE_PORT: "8015"
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_REGISTRY_URI: http://mlflow:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-project-training-demo-synthetic}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-demo}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/api/chat}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      PREDICTIONS_LOG_PATH: /data/predictions.csv
+    volumes:
+      - ai-data:/data
+      - ./reports:/reports
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8015:8015"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8015/ready')"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APP_NAME: Laravel
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:-}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /var/www/html/database/data/database.sqlite
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      AI_SERVICE_URL: http://ai:8015/ai
+    volumes:
+      - laravel-database:/var/www/html/database/data
+      - laravel-storage:/var/www/html/storage
+    depends_on:
+      ai:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  mlflow-data:
+  ai-data:
+  training-reports:
+  laravel-database:
+  laravel-storage:

@@ -1,0 +1,15 @@
+stages:
+  generate-demo-data:
+    cmd: python ai_service/generate_demo_data.py --output ai_service/data/training_demo_synthetic.csv --rows 120
+    deps:
+      - ai_service/generate_demo_data.py
+    outs:
+      - ai_service/data/training_demo_synthetic.csv
+  train-demo:
+    cmd: python ai_service/train.py --data ai_service/data/training_demo_synthetic.csv --target prix --features stock --model-name project-training-demo-synthetic --model-alias demo --metrics-file reports/training-demo.json
+    deps:
+      - ai_service/train.py
+      - ai_service/data/training_demo_synthetic.csv
+    metrics:
+      - reports/training-demo.json:
+          cache: false
