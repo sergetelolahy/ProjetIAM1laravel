@@ -30,4 +30,8 @@ Thumbs.db
 /mlruns/
 /mlflow.db
 /ai_service/mlflow.db
+/ai_service/mlruns/
+/__pycache__/
+**/__pycache__/
+*.py[cod]
 /database/data/
